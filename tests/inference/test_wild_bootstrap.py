@@ -925,10 +925,8 @@ class TestNonPDVarianceNaNSurfacing:
 # Estimation-effect projection (#184)
 # ---------------------------------------------------------------------------
 #
-# At an estimated theta_hat the CU first-order conditions annihilate K
-# directions of the whitened moment vector, so J_observed targets
-# chi2_{M-K}; the raw sign-flipped draws have full-rank-M conditional
-# variance and target chi2_M. MC evidence on issue #184 (M=5, K=1,
+# Under strong identification, projection adjusts the rank of the
+# sign-flipped draws. MC evidence on issue #184 (M=5, K=1,
 # G=20 clusters, R=500 x B=999): effective size at nominal 5% halved
 # to 0.026, mean J_boot 4.997 against mean J_observed 3.993. The
 # default ``project_estimation_effect=True`` projects the whitened
@@ -955,6 +953,54 @@ def _build_overid_setup(
 
 class TestEstimationEffectProjection:
     """#184: default-on projection, False-path draw identity, NaN, jit."""
+
+    def test_cu_projection_can_remove_nearly_all_observed_J(self):
+        """Issue 272: a change of moment units leaves CU invariant but moves P.
+
+        The four sign combinations give mean (1, a/16) and identity
+        centered covariance before scaling. With the uncentered cluster
+        covariance the CU criterion is 16*q/(1+q), q = 1 + (a/16)^2.
+        Multiplying the first moment by exp(a) leaves this curve intact.
+        At its minimum a=0, y=(sqrt(8), 0) but the scaled Jacobian column
+        is (sqrt(8), 1/4), so only 1/129 of the squared norm survives.
+        """
+        from emu_gmm import estimate
+
+        rows = jnp.array([[0.0, -1.0], [0.0, 1.0], [2.0, -1.0], [2.0, 1.0]])
+        measure = EmpiricalMeasure.from_arrays(jnp.tile(rows, (4, 1)), M=2)
+        covariance = ClusteredCovariance(
+            cluster_ids=jnp.arange(16, dtype=float), n_clusters=16
+        )
+
+        def scaled(x, theta):
+            return jnp.array([jnp.exp(theta.a) * x[0], x[1] + theta.a / 16])
+
+        def unscaled(x, theta):
+            return jnp.array([x[0], x[1] + theta.a / 16])
+
+        fit = estimate(scaled, measure, covariance=covariance, theta_init=_P(a=0.25))
+        assert fit.converged
+        assert abs(float(fit.theta_hat.a)) < 1e-7
+        assert float(fit.diagnostics.final_gradient_norm) < 1e-8
+        assert float(fit.objective_value) == pytest.approx(8.0)
+
+        def boot(model, **kwargs):
+            return moment_wild_bootstrap(
+                model,
+                fit.theta_hat,
+                measure,
+                covariance,
+                n_boot=255,
+                key=jax.random.PRNGKey(2026),
+                **kwargs,
+            )
+
+        projected = boot(scaled)
+        raw = boot(scaled, project_estimation_effect=False)
+        assert float(raw.J_observed) == pytest.approx(8.0)
+        assert float(boot(unscaled).J_observed) == pytest.approx(8.0)
+        assert float(projected.J_observed) == pytest.approx(8.0 / 129)
+        assert float(projected.p_value) > float(raw.p_value)
 
     def test_false_path_draws_bit_identical_to_pre_change(self):
         """``project_estimation_effect=False`` reproduces the pre-#184
