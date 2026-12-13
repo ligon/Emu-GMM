@@ -28,13 +28,13 @@ where :math:`L` is the lower-triangular Cholesky factor of the
 analytic variance :math:`V_X(\\hat\\theta)` evaluated at the original
 sample (the "refit-free" form) and :math:`P` projects out the
 estimation effect (#184): :math:`P = I_M - Z_w Z_w^+` with
-:math:`Z_w = L^{-1} G(\\hat\\theta)` the whitened moment Jacobian. At
-an estimated :math:`\\hat\\theta` the CU first-order conditions
-annihilate :math:`K` directions of the whitened moment vector, so the
-observed J targets :math:`\\chi^2_{M-K}` while the raw sign-flipped
-draws carry full-rank-:math:`M` conditional variance
-(:math:`\\chi^2_M`); the projection puts both on the same
-rank-:math:`(M-K)` space. Pass
+:math:`Z_w = L^{-1} G(\\hat\\theta)` the whitened moment Jacobian.
+Under strong identification with a full-rank Jacobian, the projection
+puts both statistics on the same rank-:math:`(M-K)` space. At a CU
+optimum the derivative of the weight also enters the first-order
+condition. The whitened moment need not be orthogonal to :math:`Z_w`,
+and under weak identification the projection can remove nearly all
+of the fitted J (#272). Pass
 ``project_estimation_effect=False`` to recover the unprojected form
 (:math:`P = I`), which is the correct calibration when evaluating at a
 *hypothesised* :math:`\\theta_0`. The bootstrap p-value is the
@@ -134,10 +134,9 @@ class WildBootstrapResult:
         rather than fabricated into a hard rejection (``0.0``), per the
         package's "NaN is an event" convention (#140).
     J_observed : 0-d jax array
-        The analytic J-statistic at ``theta_hat`` evaluated against the
-        same ``V`` used for whitening; included so callers can
-        reproduce the p-value calculation and so ``p_value`` is
-        self-contained.
+        Squared norm of the whitened sample moment after applying the
+        same projection as for the draws. This may differ from the
+        fitted criterion even at convergence.
     sign : str (static)
         The sign-distribution used: ``"rademacher"`` or ``"mammen"``.
     n_boot : int (static)
@@ -294,17 +293,23 @@ def moment_wild_bootstrap(
     project_estimation_effect : bool, default ``True``
         Project the whitened moments (observed *and* bootstrap) onto
         the orthocomplement of the whitened Jacobian column space at
-        ``theta_hat`` (#184). The default ``True`` is correct for the
-        documented evaluate-at-``theta_hat`` usage: at a same-data CU
-        optimum the first-order conditions annihilate ``K`` directions
-        of the whitened moment vector, so ``J_observed`` targets
-        :math:`\\chi^2_{M-K}` while the raw sign-flipped draws have
-        full-rank-``M`` conditional variance and target
-        :math:`\\chi^2_M` --- MC-confirmed miscalibration (#184: in an
+        ``theta_hat`` (#184). Under strong identification and
+        full column rank, this accounts for the :math:`K` fitted directions
+        missing to first order from the observed moment but present in
+        the raw draws. The latter target :math:`\\chi^2_M` even at a fit
+        (issue 184). In an
         ``M=5, K=1`` design the unprojected bootstrap's effective size
         at nominal 5% was 0.026, with mean ``J_boot`` about 5.0 against
-        mean ``J_observed`` about 4.0). With the projection ``J_boot``
+        mean ``J_observed`` about 4.0. With the projection ``J_boot``
         targets :math:`\\chi^2_{M-K}`, matching the observed statistic.
+        Under weak identification this calibration is unverified.
+        In particular, a parameter-dependent rescaling of a moment can
+        preserve the entire CU criterion yet change the projected
+        ``J_observed`` from 8 to 8/129 (issue 272). Compare it with the
+        fitted criterion using the same covariance. Turning projection
+        off recovers the raw statistic but does not establish the
+        validity of the resulting fitted-parameter p-value.
+
         Pass ``False`` when evaluating at a *hypothesised*
         ``theta_0`` (no estimation effect --- the projection would
         over-shrink the draws; evaluation at ``theta_0`` is correctly
@@ -411,12 +416,8 @@ def moment_wild_bootstrap(
         V_arr = _to_plain(V)
     L = cho.cholesky(V_arr)  # (M, M) lower-triangular
 
-    # Estimation-effect projector (#184). At an estimated theta_hat the
-    # CU first-order conditions annihilate K directions of the whitened
-    # moment vector (J_observed ~ chi2_{M-K}), while the sign-flipped
-    # draws have full-rank-M conditional variance (J_boot ~ chi2_M).
-    # Project both onto the orthocomplement of the whitened Jacobian
-    # column space so observed and bootstrap statistics live on the
+    # Estimation-effect projector (#184). Under strong identification
+    # and full rank, adjust both observed and bootstrap statistics to the
     # same rank-(M-K) space. The Jacobian is whitened with the SAME
     # Cholesky factor as the moments. Using pinv (not an explicit Gram
     # inverse (Zw'Zw)^{-1}) is deliberate: for gauge-bearing manifold
@@ -431,10 +432,8 @@ def moment_wild_bootstrap(
         Zw = cho.forward_solve(L, G)  # whitened Jacobian (M, K)
         P = jnp.eye(Zw.shape[0], dtype=Zw.dtype) - Zw @ jnp.linalg.pinv(Zw)
 
-    # Analytic J at theta_hat against the same V. At a genuine CU
-    # optimum the projection changes y_hat only at higher order;
-    # applying it to BOTH the observed and the bootstrap moments keeps
-    # the two statistics on the same space.
+    # With a varying CU weight, stationarity alone does not imply
+    # P @ y_hat == y_hat. The difference can be large (#272).
     m_hat = measure.expectation(model, theta_hat)
     y_hat = cho.forward_solve(L, _to_plain(m_hat))
     if P is not None:

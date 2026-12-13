@@ -1,0 +1,361 @@
+#+title: Which J does a cluster sign draw approximate?
+#+author: Sue
+#+date: 2026-12-12
+#+options: toc:nil ^:nil
+
+* The fitted statistic
+
+A change of units that leaves every value of the continuously updated criterion alone can change the bootstrap p-value.
+Replacing the moment derivative by Kleibergen's corrected derivative removes this dependence on units.
+Does that suffice to calibrate the test?
+
+No.
+The signs at the fitted value approximate a four-degree-of-freedom reference in both five-moment experiments below.
+With 320 clusters and the same weak signal, a nominal 5 percent test rejected 8.44 percent of true nulls in one experiment and 0.18 percent in the other.
+The distribution of the minimum depends on what other values the criterion can take as the parameter varies.
+
+Let \(a_c(t)\) be cluster \(c\)'s contribution to the vector of sample means, including the coordinate-specific denominators.
+Write
+\[
+ m=\sum_c a_c,\quad V=\sum_c a_c a_c'=LL',\quad
+ y=L^{-1}m,\quad Q(t)=y'y.
+\]
+Use uncentered cluster totals throughout, with fixed masks and weights, positive definite \(V\), no finite-cluster adjustment and no ridge.
+For column \(j\) define
+\[
+ G_j=\partial_j m,\qquad C_j=\sum_c(\partial_j a_c)a_c',\qquad
+ D_j=G_j-C_j V^{-1}m.
+\]
+Since \(\partial_j V=C_j+C_j'\), differentiation gives
+\[
+ \tfrac12\partial_j Q=D_j'V^{-1}m.
+\]
+The two terms in the derivative of the weight give the same /scalar/ quadratic form.
+In general \(C_j\) differs from \(\tfrac12\partial_j V\) as a matrix.
+The distinction matters for projections.
+
+For an invertible, differentiable change of units \(a_c^*=A(t)a_c\), the extra term \((\partial_j A)m\) in \(G_j^*\) cancels the contribution from \((\partial_j A)VA'\) in \(C_j^*\).
+Thus \(D^*=AD\).
+Whitening then rotates the corrected columns, the observed vector and each signed vector by the same orthogonal matrix \(L_*^{-1}AL\).
+Every squared residual norm is unchanged.
+At an interior stationary point \(\hat t\), removing the span of \(L^{-1}D\) leaves \(Q(\hat t)\) intact, since the fitted vector is already orthogonal to that span.
+This is the connection with the score in [[https://ideas.repec.org/a/ecm/emetrp/v73y2005i4p1103-1123.html][Kleibergen (2005)]].
+Evaluation at a specified true value and evaluation at a minimum pose different distributional questions.
+
+* The conditional experiment
+
+Hold the fitted point and the projection \(P\) fixed and draw independent fair signs \(e_c\).
+For the current projection, \(P\) removes the span of \(L^{-1}G\).
+For the candidate it removes the span of \(L^{-1}D\).
+The raw arm takes \(P=I\).
+Both sides of each comparison use its own \(P\).
+
+Conditional on the data, \(z^*=\sum_c e_c L^{-1}a_c(\hat t)\) has covariance \(I\), exactly.
+Consequently \(E_*\|Pz^*\|^2=\operatorname{rank}(P)\).
+For fixed moment dimension \(M\), if the largest whitened cluster norm goes to zero in probability, the conditional Lindeberg theorem gives a standard Gaussian limit.
+One can take orthonormal coordinates in the realized range of \(P\) before applying the theorem, since this can only reduce the largest norm.
+With stable removed rank \(p\), the conditional reference thus tends to \(\chi^2_{M-p}\), irrespective of how weakly the fitted parameters are identified.
+This is a statement about the sign distribution, prior to Monte Carlo approximation of its tail.
+With a fixed number of draws, conditional on the sample, the exceedance count is binomial with success probability given by that sign tail.
+Consequently even an arbitrarily large number of signs cannot resolve an error in the choice of reference.
+
+Under regular strong identification, a locally linear expansion of the whitened sample moments and consistency of the weight give the usual least-squares residual of a standard Gaussian on a fixed rank-\(p\) tangent space.
+Both estimated derivative spaces converge to this space under the usual smoothness and full-rank conditions.
+The projected reference is then appropriate.
+Under local identification, the relevant null law is that of the /minimum/ of a random criterion over the allowed parameter values, as in the process formulation of [[https://users.ssc.wisc.edu/~behansen/718/StockWright2000.pdf][Stock and Wright (2000)]].
+The signs at a single point do not repeat this minimization.
+
+There is a useful bound.
+Whenever the null holds at \(t_0\) and the fit attains a global minimum, \(Q(\hat t)\leq Q(t_0)\).
+If \(Q(t_0)\Rightarrow\chi^2_M\) and the sign limit above holds at the fit, the /raw/ reference controls limiting size from above as the number of draws grows.
+The inequality can be strict.
+It need not hold at an arbitrary local solution.
+There is a separate finite-sample argument if pointwise sign tests are valid, for instance under independent sign symmetry at the true parameter.
+For \(H_0\) that at least one \(t\) satisfies the moments, the supremum of pointwise p-values over all admissible \(t\) is at least the p-value at \(t_0\).
+Rejecting only when that supremum is small therefore controls size.
+Evaluating a p-value at one estimated parameter or maximizing over an incomplete grid does not supply this guarantee.
+
+* Two weak limits
+
+Take \(n\) independent clusters with \(X_c,U_c\) independent standard normal \(M\)-vectors.
+Write \(b_j\) for coordinate vectors and \(k>0\) for identification strength in root-cluster units.
+Use \(h=0\) for size and \(h=3\) for power.
+Divide each of the following moments by \(n\).
+
+** A circle of means
+
+\[
+ X_c + \{ h b_3 + k [ b_1\sin t+b_2(1-\cos t)]\}/\sqrt n,
+ \qquad t\pmod{2\pi}.
+\]
+At the null the true angle is zero.
+For fixed \(k,h\), \(nV\) tends uniformly to the identity.
+With \(Z\) a standard normal vector, the limiting minimum is the squared distance from a Gaussian point to a circle,
+\[
+ (\sqrt{Z_1^2+(Z_2+k)^2}-k)^2+
+ \sum_{j=3}^M (Z_j+h\,1\{j=3\})^2 .
+\]
+As \(k\downarrow0\) under the null this approaches \(\chi^2_M\), even though the tangent has rank one for every positive \(k\).
+The corrected test therefore over-rejects for sufficiently small positive \(k\).
+In this design the derivative adds the same vector to every observation.
+Consequently \(C=Gm'/n\) and \(D=(1-Q/n)G\), so the two projected tests coincide in the original units.
+
+** A rotation of two random columns
+
+\[
+ (X_c+h b_3/\sqrt n)\cos t + (U_c+k b_1/\sqrt n)\sin t,
+ \qquad t\pmod{\pi}.
+\]
+Changing the sign of every moment leaves the criterion unchanged.
+Again the null holds at zero.
+With \(W\) independent of \(Z\) and also standard normal, form the two-column matrix
+\(B=[Z+h b_3, W+k b_1]\).
+The limiting minimum is \(\lambda_{\min}(B'B)\).
+For both designs the uniform covariance assertion follows by expanding in the finite set of sample first and second moments.
+The maximum whitened cluster norm is then \(O_p(\sqrt{\log n/n})\).
+
+Under the null write \(v=W+k b_1\), and choose \(u=-v'Z/(v'v)\).
+The minimum is at most
+\[
+ \frac{\|Z+uv\|^2}{1+u^2}\leq\|(I-vv'/(v'v))Z\|^2.
+\]
+The right side is conditionally \(\chi^2_{M-1}\) given \(v\).
+For any finite \(k\) and positive cutoff there is positive probability that the denominator changes a rejection to an acceptance.
+The corrected test is conservative here.
+At small \(k\), moving toward the second column can also evade the alternative in the first.
+For every positive \(k,h\), no angle sets both population violations to zero.
+
+In both experiments \(k=\sqrt n\) instead holds the population derivative fixed.
+The population criterion then separates zero from angles outside any neighborhood of zero, and the local Gaussian residual argument applies.
+These examples show why a rank correction alone cannot calibrate the fitted statistic uniformly.
+
+* Predictions for five moments
+
+Set \(q\) to the upper 5 percent point of \(\chi^2_4\), about 9.488.
+The following probabilities treat the number of signs as infinite.
+They are benchmarks for the null experiments, computed without a fit or a bootstrap.
+
+- For the circle, average the \(\chi^2_3\) survival probability at \(q-(\sqrt{s}-k)^2\) over \(s\sim\chi^2_2(k^2)\), using the noncentral law for \(s\).
+- For the rotation, condition on \(s=v'v\sim\chi^2_5(k^2)\).
+  When \(s\leq q\) rejection is impossible.
+  Otherwise \(B'B-qI\) is positive definite just when the squared length of the component of \(Z\) perpendicular to \(v\) exceeds \(q(1+z^2/(s-q))\), where \(z=v'Z/\sqrt{s}\).
+  These perpendicular and parallel coordinates are independent conditional on \(v\).
+  Integrating the \(\chi^2_4\) tail over \(z\) gives \(e^{-q/2}\sqrt{1-q/s}(1+q/2+q/(2s))\).
+  Average this expression over \(s>q\), assigning zero to the rest of the distribution.
+
+When \(k=\sqrt n\), the limiting tangent is along the first coordinate in both examples.
+The orthogonal violation then gives a noncentral \(\chi^2_4(h^2)\) residual.
+For the projected test the limiting size and power at \(h=3\) are 5 and 66.35 percent.
+Using the \(\chi^2_5\) cutoff of 11.0705 for the same residual instead gives 2.58 and 56.16 percent.
+At the fixed angle the corresponding figures are 5 and 62.36 percent from \(\chi^2_5(h^2)\).
+
+The original units in these examples are particularly favorable to the current projection.
+For the rotation with fixed \(k\), the sample cross moment of the rotated columns converges uniformly to zero, since at each angle the two centered columns are independent.
+Consequently the whitened derivative correction vanishes in the limit.
+The limiting derivative is the second rotated column and is nonzero almost surely.
+For the circle the two derivative spaces agree even in finite samples.
+In either experiment at the limiting minimum write \(g\) for the limiting whitened derivative and \(y\) for the limiting whitened moment, so \(g'y=0\).
+Multiplying every moment by \(\exp(\sin(2t))\) changes the current projector's column to \(g+b y\) with \(b=2\cos(2t)\).
+The resulting observed statistic is
+\[
+ \|y\|^2\frac{\|g\|^2}{\|g\|^2+b^2\|y\|^2}.
+\]
+For the circle \(\|g\|=k\).
+A test can thus lose nearly all its power as \(k\) falls, solely through the choice of units.
+
+* Monte Carlo design
+
+Use 5,000 samples in each of 32 cells and 999 signs per test.
+Each periodic design has one row per cluster.
+For each fit compare the following four tests on the same data and signs.
+
+- Current :: Remove the whitened moment derivative on both sides.
+- Raw :: Use the full norm on both sides at the fit.
+- Corrected :: Remove the whitened corrected derivative on both sides.
+- Scaled :: Repeat the current test after multiplying every moment by \(\exp(\sin(2t))\).
+  The script uses the equivalent derivative adjustment, checked against explicitly rescaled data in [[file:../../tests/validation/test_wild_j_272.py][the tests]].
+
+The fixed control evaluates the unprojected test at zero using another sign key.
+Under the null these Gaussian observations are sign-symmetric at zero.
+Under the alternative the fixed control tests that particular angle, a different hypothesis from existence of an admissible angle.
+Count a rejection when \((1+\#\{J^*\geq J_{\rm obs}\})/1000\leq0.05\).
+This comparison uses the package implementation for all draws and the matched cluster correction from the K statistic.
+No resampling of estimated angles enters the calculation.
+
+For each periodic fit bracket negative-to-positive derivative crossings on 64 equal intervals covering one period.
+Refine every bracket by 40 bisections and keep the lowest criterion.
+Require finite grid values and slopes, a refined slope below \(10^{-7}\) in absolute value and a criterion no higher than the best grid value plus \(10^{-9}\).
+Check finite draws, p-values and K/S, nonzero columns (norm above \(10^{-12}\)), and agreement of corrected observed J with the CU criterion and the public S statistic to \(10^{-8}\).
+All arms use the same set of accepted samples.
+Repeat the first 100 samples of each cell on 256 intervals.
+These checks can detect missed minima but cannot certify a global optimum in every sample.
+
+For a control with strong identification repeat the [[https://github.com/ligon/Emu-GMM/issues/184#issuecomment-4870494840][issue 184 experiment]] with its original data and sign keys.
+Each of 200 independent normal rows has five coordinates of mean one and unit variance.
+Subtract a common scalar from every coordinate, with 20 clusters of ten consecutive rows.
+Use 500 samples and evaluate the fixed control at one.
+The centered cluster scatter is constant in the parameter.
+By the rank-one inverse formula, CU is a strictly increasing transformation of a positive quadratic with a unique minimum.
+Bracket it on \([-5,7]\) and use the same slope and agreement checks.
+This isolates the choice of projection from the original iterative solver's stopping rule.
+
+* Results
+
+Entries are percentages of samples rejected at a nominal 5 percent.
+The limit column is the predicted rejection probability of the corrected test under the null.
+Strong denotes \(k=\sqrt n\).
+The [[file:data/wild_j_272.csv][cell summaries]] give counts, Monte Carlo standard errors, pointwise 95 percent Wilson intervals, mean statistics, paired differences and numerical diagnostics.
+In the file, =rescaled= denotes the scaled current test.
+A =delta= is the corrected rejection rate less the named rate and =disagree= counts pairs with different decisions.
+For 5,000 independent replications within a cell, Monte Carlo standard errors are about 0.31 percentage points near 5 percent and at most 0.71 points.
+
+** Size
+
+#+caption: Rejection under the null, in percent.
+| Design   |   n |      k | Current |   Raw | Corrected | Scaled | Fixed | Limit |
+|----------+-----+--------+---------+-------+-----------+--------+-------+-------|
+| Circle   |  80 |    0.1 |    8.14 |  4.72 |      8.14 |   0.06 |  5.24 |  8.03 |
+| Circle   |  80 |      1 |    5.10 |  2.84 |      5.10 |   0.18 |  5.24 |  4.83 |
+| Circle   |  80 |      4 |    4.78 |  2.56 |      4.78 |   0.06 |  5.24 |  4.91 |
+| Circle   |  80 | Strong |    4.98 |  2.56 |      4.98 |   0.44 |  5.24 |  5.00 |
+| Circle   | 320 |    0.1 |    8.44 |  4.66 |      8.44 |   0.02 |  5.44 |  8.03 |
+| Circle   | 320 |      1 |    5.42 |  2.78 |      5.42 |   0.26 |  5.44 |  4.83 |
+| Circle   | 320 |      4 |    5.12 |  2.60 |      5.12 |   0.16 |  5.44 |  4.91 |
+| Circle   | 320 | Strong |    5.20 |  2.54 |      5.20 |   2.92 |  5.44 |  5.00 |
+| Rotation |  80 |    0.1 |    0.12 |  0.04 |      0.14 |   0.00 |  5.24 |  0.19 |
+| Rotation |  80 |      1 |    0.24 |  0.14 |      0.26 |   0.00 |  5.24 |  0.37 |
+| Rotation |  80 |      4 |    2.98 |  1.44 |      3.12 |   0.36 |  5.24 |  3.38 |
+| Rotation |  80 | Strong |    4.50 |  2.62 |      4.54 |   0.50 |  5.24 |  5.00 |
+| Rotation | 320 |    0.1 |    0.16 |  0.04 |      0.18 |   0.00 |  5.44 |  0.19 |
+| Rotation | 320 |      1 |    0.38 |  0.08 |      0.40 |   0.02 |  5.44 |  0.37 |
+| Rotation | 320 |      4 |    3.22 |  1.56 |      3.26 |   0.26 |  5.44 |  3.38 |
+| Rotation | 320 | Strong |    5.04 |  2.66 |      5.02 |   3.08 |  5.44 |  5.00 |
+
+The weakest signal gives opposite errors with the same number of moments and the same number of parameters.
+At 320 clusters the corrected test rejected 422 of 5,000 true nulls on the circle and nine of 5,000 under rotation.
+The corresponding 95 percent Wilson intervals are 7.70 to 9.24 percent and 0.095 to 0.342 percent.
+The limiting predictions are 8.03 and 0.19 percent.
+Increasing the number of clusters while holding the local signal fixed need not bring either rate to 5 percent.
+With the population derivative held fixed instead, the two rejection rates were 5.20 and 5.02 percent.
+The raw test was conservative in the strong designs, as the extra degree of freedom predicts.
+
+** Power
+
+#+caption: Rejection with an orthogonal violation of three in root-cluster units, in percent.
+| Design   |   n |      k | Current |   Raw | Corrected | Scaled | Fixed |
+|----------+-----+--------+---------+-------+-----------+--------+-------|
+| Circle   |  80 |    0.1 |   68.08 | 56.38 |     68.08 |   0.50 | 58.02 |
+| Circle   |  80 |      1 |   62.88 | 50.68 |     62.88 |   3.34 | 58.02 |
+| Circle   |  80 |      4 |   63.26 | 51.10 |     63.26 |   3.18 | 58.02 |
+| Circle   |  80 | Strong |   63.20 | 51.18 |     63.20 |  20.32 | 58.02 |
+| Circle   | 320 |    0.1 |   70.32 | 59.88 |     70.32 |   0.50 | 61.32 |
+| Circle   | 320 |      1 |   65.34 | 54.78 |     65.34 |   3.68 | 61.32 |
+| Circle   | 320 |      4 |   66.34 | 55.36 |     66.34 |   2.34 | 61.32 |
+| Circle   | 320 | Strong |   66.38 | 55.08 |     66.38 |  57.60 | 61.32 |
+| Rotation |  80 |    0.1 |    1.86 |  0.72 |      1.92 |   0.26 | 58.02 |
+| Rotation |  80 |      1 |    3.88 |  1.76 |      3.92 |   0.60 | 58.02 |
+| Rotation |  80 |      4 |   44.58 | 31.38 |     45.06 |  11.38 | 58.02 |
+| Rotation |  80 | Strong |   61.34 | 49.28 |     61.26 |  22.50 | 58.02 |
+| Rotation | 320 |    0.1 |    1.92 |  0.62 |      1.92 |   0.18 | 61.32 |
+| Rotation | 320 |      1 |    4.78 |  2.04 |      4.74 |   0.66 | 61.32 |
+| Rotation | 320 |      4 |   49.18 | 36.98 |     49.30 |  12.56 | 61.32 |
+| Rotation | 320 | Strong |   65.66 | 54.60 |     65.70 |  56.96 | 61.32 |
+
+The two alternatives differ in how easily a change of angle can accommodate the violation.
+On the weak circle the fitted mean cannot move in the third direction.
+Under rotation a move toward the second column reduces the third-coordinate violation at the cost of a first-coordinate violation of size at most \(k\).
+At 320 clusters and \(k=0.1\), the corrected test rejected 70.32 percent on the circle and 1.92 percent under rotation.
+Neither number estimates power at an actual size of 5 percent.
+The same fixed-angle test rejected 61.32 percent in both experiments, using identical data at zero.
+
+In the original units the corrected and current tests gave the same decisions on every circle sample.
+The largest absolute difference in rejection rates across the rotation cells was 0.48 percentage points (paired standard error 0.14), at 80 clusters, \(k=4\) and \(h=3\).
+In that cell the two tests disagreed 50 times in 5,000.
+Changing units had a much larger effect.
+On the weak circle with 320 clusters, scaling reduced the current test's rejection rate under the alternative from 70.32 to 0.50 percent.
+The same transformation reduced its null rejection rate from 8.44 to 0.02 percent.
+
+Under strong identification with 320 clusters the corrected test rejected 66.38 and 65.70 percent under the two alternatives.
+These rates exceeded the raw rates by 11.30 and 11.10 percentage points (paired standard errors 0.45 and 0.44).
+The raw test also rejected fewer true nulls.
+
+** Numerical checks
+
+All 160,000 periodic fits passed the checks.
+Of these, 2,672 had more than one bracketed minimum.
+The largest absolute discrepancy between corrected observed J and the minimized criterion was below \(2.2\times10^{-14}\).
+The largest K was below \(9\times10^{-25}\).
+All 3,200 finer searches passed.
+No p-value changed, and the maximum absolute difference in any observed statistic was below \(2.9\times10^{-11}\).
+
+The mean corrected sign statistic ranged from 3.997 to 4.002 across the 32 cells, and the mean raw sign statistic from 4.998 to 5.003.
+At 320 clusters under the weakest null, mean corrected observed J was 4.842 on the circle and 2.351 under rotation.
+The discrepancy is in approximating the law of the minimum, even when the observed statistic is preserved to numerical precision.
+
+** Common mean
+
+All 500 common-mean samples passed the checks.
+The current and corrected tests gave the same 22 rejections (4.4 percent).
+One p-value differed by a single draw.
+In replication 445 (zero based), draw 59 assigned a positive sign to every cluster, an exact tie in real arithmetic.
+Savio gave 0.538 for the current test and 0.537 for the corrected test.
+A local replay returned the reverse order, with the two computed differences \(J^*-J\) at that draw equal to \(-4.44\times10^{-16}\) and zero.
+All other draws agreed on which side of the cutoff they lay.
+The package counts ties with a weak inequality and uses no tolerance.
+The raw test rejected 13 times (2.6 percent) and the fixed test 22 times.
+The mean fitted statistic was 3.993.
+The projected and raw sign means were 3.996 and 4.997.
+These reproduce the issue 184 results to the reported precision.
+For this balanced design the corrected and ordinary derivatives are collinear, so the agreement of the two projected tests is mechanical.
+This control checks the implementation in a setting where the existing projection works.
+
+* Implication for issue 272
+
+The corrected statistic is a useful check on the first-order conditions and is invariant to a smooth nonsingular change of units under the covariance assumptions above.
+The fitted sign experiment still assigns the same four-degree-of-freedom limit to two different minima.
+Changing the derivative alone cannot justify a weak-identification claim for this test.
+Leave the production default unchanged.
+
+A specification test asks whether /some/ admissible parameter satisfies the moments.
+For that question, the raw full-dimensional cutoff at a verified global minimum gives a possible conservative large-sample benchmark under the assumptions above.
+A valid pointwise test can also be inverted over the full parameter space.
+A sharper calibration would need to account for how the null moment process varies over that space.
+This study leaves open which assumptions are appropriate for the application.
+
+* Reproduction
+
+Use the locked CPU environment (Python 3.12, JAX 0.10.1, NumPy 2.4.6 and SciPy 1.17.1) from the repository root.
+The package enables 64-bit arithmetic.
+For replication number \(r\), starting at zero, fold \(r\) into JAX seed 2722026, or 20260702 for the common mean.
+Fold in 1 for the data, 2 for the four paired fitted tests and 3 for the fixed test.
+The same streams recur across strengths and violations.
+The cells are correlated, so one should not pool their denominators.
+
+The following commands run the cells serially.
+On Savio each combination of design, cluster count and strength ran separately.
+The finer search uses batches of one because batches of ten stalled at the JAX host transfer on the two-core workers.
+Changing batch size preserves the replication keys.
+
+#+begin_src bash :eval never-export
+set -eu
+export PYTHONPATH="$PWD/src" JAX_PLATFORMS=cpu
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+export XLA_FLAGS=--xla_force_host_platform_device_count=1
+out=$(mktemp -d)
+for design in circle rotation
+do
+    for n in 80 320
+    do
+        for k in 0.1 1 4 strong
+        do
+            args=("$design" --n "$n" --signal "$k")
+            python -m scripts.validation.wild_j_272 "${args[@]}" --output "$out/results"
+            python -m scripts.validation.wild_j_272 "${args[@]}" --output "$out/fine" \
+                --grid 256 --reps 100 --batch 1
+        done
+    done
+done
+python -m scripts.validation.wild_j_272 mean --reps 500 --output "$out/results"
+python -m scripts.validation.summarize_wild_j_272 "$out" "$out/wild_j_272.csv"
+echo "$out/wild_j_272.csv"
+#+end_src
