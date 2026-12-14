@@ -82,6 +82,7 @@ from emu_gmm import (
     DesignAwareCovariance,
     EmpiricalMeasure,
     IIDCovariance,
+    Measure,
     StratifiedCovariance,
     build_estimator,
     estimate,
@@ -407,6 +408,7 @@ def run_arm(
     n_reps: int,
     seed: int,
     theta_init: Beta = BETA_TRUE,
+    record_h_ww: bool = False,
 ) -> ArmResult:
     """Run one covariance arm: build_estimator + monte_carlo_study (CRN).
 
@@ -437,6 +439,11 @@ def run_arm(
         key=key,
         theta_init=theta_init,
         theta0=BETA_TRUE,
+        statistics=(
+            {"H_ww": lambda result, dataset: _h_ww(design, dataset)}
+            if record_h_ww
+            else None
+        ),
         # CRN-coupling token: arms drawn from the same (design, seed) share
         # the per-rep data stream (draw_measure depends only on design + key);
         # the covariance arm is applied AFTER the draw. crn_pair verifies this.
@@ -654,36 +661,26 @@ def jadj_readout(r: ArmResult, label: str) -> None:
     )
 
 
-def h_boundary_readout(design: Design, n_reps: int, seed: int, label: str) -> None:
-    """Mask-only CRN pass: realised H_{c,jk} < 2 share + zero-row events.
+def _h_ww(design: Design, measure: Measure) -> np.ndarray:
+    """Count PSUs supporting w in each cell (StratifiedCovariance, #173)."""
+    if not isinstance(measure, EmpiricalMeasure):
+        raise TypeError("H_ww requires a drawn empirical measure")
+    observed = np.asarray(measure.mask[:, COL_W]) > 0
+    # Each PSU belongs to one cell. Select one observed row per supported
+    # PSU, even if only some of its units report w.
+    _, first = np.unique(design.psu_ids[observed], return_index=True)
+    return np.bincount(design.cell_ids[observed][first], minlength=design.spec.n_cells)
 
-    Review fix 4: masks are not persisted, so the realised boundary
-    share must be computed during the run, with the SAME fold_in stream
-    as the estimation pass. Reports the share of (cell, pair) entries
-    with H < 2 for the (w, w) pair and the count of reps whose V_ww row
-    is all-zero (every cell below the boundary -- the unrepairable
-    event, named and counted per #140 rather than folded into rates).
-    """
-    spec = design.spec
-    key = jax.random.PRNGKey(seed)
-    psu_of_cell = np.asarray(
-        [np.unique(design.psu_ids[design.cell_ids == c]) for c in range(spec.n_cells)]
-    )
-    shares, zero_rows = [], 0
-    for r_i in range(n_reps):
-        rep_key = jax.random.fold_in(key, r_i)
-        # Reproduce ONLY the k_dw stream of draw_measure (same split).
-        keys = jax.random.split(rep_key, 8)
-        k_dw = keys[7]
-        dw_psu = np.asarray(jax.random.uniform(k_dw, (spec.n_psu,)) < spec.p_w).astype(
-            float
-        )
-        h_ww = np.array([dw_psu[p].sum() for p in psu_of_cell])
-        shares.append(float((h_ww < 2).mean()))
-        zero_rows += int((h_ww < 2).all())
+
+def h_boundary_readout(records: MCRecords, label: str) -> None:
+    """Report the realised mask boundary over all draws, including failed fits."""
+    if records.extra is None or "H_ww" not in records.extra:
+        raise ValueError("H boundary requires run_arm(..., record_h_ww=True)")
+    below = np.asarray(records.extra["H_ww"]) < 2
+    zero_rows = np.count_nonzero(below.all(axis=1))
     print(
-        f"|H-boundary {label} | mean share H_ww<2: {np.mean(shares):.3f} | "
-        f"all-zero-V_ww-row reps: {zero_rows}/{n_reps} |"
+        f"|H-boundary {label} | mean share H_ww<2: {below.mean():.3f} | "
+        f"all-zero-V_ww-row reps: {zero_rows}/{records.n_reps} |"
     )
 
 
@@ -751,21 +748,33 @@ def study_stratified(
       cells while their units still count in N_w, so E[V_ww] ~ 0.5 *
       truth and the row MUST over-reject J -- the predicted ~2x V_ww
       truncation is the reproduction target, and the realised boundary
-      share is printed by the mask-only CRN readout. The G2hi
+      share uses the stratified arm's recorded masks. The G2hi
       (p_w=0.85) arm is the minority-boundary rung where calibration
       claims stay meaningful. All-zero-V_ww-row reps (~0.75^20 ~
       0.003/rep at G=2) are counted as a named event.
     """
     out_arms: dict[str, ArmResult] = {}
-    for g in (2, 5, 20):
-        d = make_design(DesignSpec(psu_per_cell=g, sigma_strat=0.7))
-        for arm in ("stratified", "stratified_fpc", "cluster_psu_dof"):
-            out_arms[f"G{g}/{arm}"] = run_arm(d, arm, n_reps=n_reps, seed=seed)
-        h_boundary_readout(d, n_reps, seed, f"G{g}/p_w0.5")
-    d_hi = make_design(DesignSpec(psu_per_cell=2, p_w=0.85, sigma_strat=0.7))
-    for arm in ("stratified", "cluster_psu_dof"):
-        out_arms[f"G2hi/{arm}"] = run_arm(d_hi, arm, n_reps=n_reps, seed=seed)
-    h_boundary_readout(d_hi, n_reps, seed, "G2/p_w0.85")
+    # Arms share draws. Store per-cell counts once per design, on the
+    # stratified arm, where to_pandas also exposes them as H_ww[c].
+    for tag, g, p_w in (
+        ("G2", 2, 0.5),
+        ("G5", 5, 0.5),
+        ("G20", 20, 0.5),
+        ("G2hi", 2, 0.85),
+    ):
+        d = make_design(DesignSpec(psu_per_cell=g, p_w=p_w, sigma_strat=0.7))
+        arms = (
+            ("stratified", "cluster_psu_dof")
+            if tag == "G2hi"
+            else ("stratified", "stratified_fpc", "cluster_psu_dof")
+        )
+        for arm in arms:
+            out_arms[f"{tag}/{arm}"] = run_arm(
+                d, arm, n_reps=n_reps, seed=seed, record_h_ww=arm == "stratified"
+            )
+        h_boundary_readout(
+            out_arms[f"{tag}/stratified"].study.records, f"G{g}/p_w{p_w}"
+        )
     return out_arms
 
 
@@ -1003,7 +1012,7 @@ def _environment_provenance() -> dict[str, Any]:
             return "unknown"
 
     try:
-        prng_impl = str(jax.config.jax_default_prng_impl)
+        prng_impl = str(jax.config.values["jax_default_prng_impl"])
     except Exception:  # pragma: no cover
         prng_impl = "unknown"
     return {

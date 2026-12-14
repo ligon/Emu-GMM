@@ -196,11 +196,10 @@ ripgrep-floor "new" decisions at the call-graph tier.
    (=driver.py=, #171) builds the arms together over one =(dgp, key)= and stamps
    a fresh per-call shared token; sound by construction, and the per-arm
    =coupling_id= stays the low-level primitive.
-3. *=h_boundary_readout= carrier. RESOLVED: track as issue #173.* It reconstructs
-   the /mask draw stream/ -- a different carrier (the missingness-field law), not
-   a records query -- so it can't be expressed via =given= / =crn_pair=. Tracked
-   as a v2.1 mask-field-law carrier in the =EstimatorLaw= family (issue #173),
-   not built here.
+3. *=h_boundary_readout= (issue 173).* The =statistics= channel accepts
+   array-valued extractors. Record one support count per cell on the
+   stratified arm from the realized mask and count all-zero rows over
+   all draws, including failed fits. See =tests/validation/test_ladder_boundary.py=.
 4. *Ledger path/format. RESOLVED: Org at =.coder/ledger.org=.* Converted from the
    skill-default Markdown to match the workspace's Org-mode prose convention
    (ASCII-only; =verbatim= for identifiers; description lists in place of the
