@@ -483,7 +483,9 @@ class _LinearSolver:
     On a failed certificate the call delegates *entirely* to the fallback
     optimiser and returns its ``(theta_opt, info)`` unchanged, so the
     reported ``backend`` reflects the fallback that actually solved the
-    problem.
+    problem. The fallback is called through the v1 protocol
+    ``(residual_fn, theta_init)``; :func:`linear_solver` refuses one that
+    needs a ``manifold_spec`` (#269).
 
     Eagerly (the path :func:`emu_gmm.estimate` drives the optimiser
     through) the accept/reject is a concrete Python ``bool``: an accepted
@@ -508,7 +510,7 @@ class _LinearSolver:
     Instances satisfy the :class:`~emu_gmm.types.Optimizer` protocol.
     """
 
-    fallback: Any  # an Optimizer; constructed in :func:`linear_solver`.
+    fallback: Any  # a v1 Optimizer; constructed in :func:`linear_solver`.
     tol: float
     verify: bool
     jacobian_memory: str = "default"
@@ -559,9 +561,9 @@ class _LinearSolver:
             # Gauss--Newton solution UNCONDITIONALLY -- no certificate, no
             # fallback, no Python branch and no lax.cond. Being control-flow
             # free it vmaps as cleanly as it jits (the use case the certified
-            # path cannot speed up under vmap). The caller owns correctness;
-            # ``final_objective`` still surfaces a misuse (it is not ~0 when
-            # the residual was in fact nonlinear).
+            # path cannot speed up under vmap). The caller owns correctness,
+            # and ``status`` records the assertion. A positive objective
+            # is possible even at an exact over-identified solution (#271).
             j0 = (
                 columnwise_jacobian(rf, theta_init)
                 if self.jacobian_memory == "bounded"
@@ -698,9 +700,8 @@ def linear_solver(
     For an affine-in-``theta`` residual the least-squares minimiser is
     reached in one Gauss--Newton step. By default this optimiser takes that
     step and *certifies* it via the first-order optimality condition,
-    delegating to ``fallback`` on a failed certificate (a nonlinear residual
-    --- including the continuously-updated whitened moment, which is
-    non-affine even for a linear model).
+    delegating to ``fallback`` on a failed certificate. Continuously updated
+    weighting can make the whitened residual nonlinear even for a linear model.
 
     Parameters
     ----------
@@ -710,6 +711,13 @@ def linear_solver(
         by direct delegation and under :func:`jax.jit` via
         :func:`jax.lax.cond`. Defaults to :func:`optimistix_lm` with default
         tolerances. Unused (and not constructed) when ``verify=False``.
+
+        Must satisfy the v1 protocol ``(residual_fn, theta_init)``:
+        :func:`optimistix_lm`, :func:`scipy_lm` (eager only) or another
+        :func:`linear_solver`. ``riemannian_lm`` and ``riemannian_tr`` also
+        need a ``manifold_spec``, which the flat ``theta_init`` given to a
+        fallback cannot supply, so with ``verify=True`` they raise
+        :class:`TypeError` here (#269).
     tol : float, optional
         Certificate tolerance. The step is accepted iff
         ``||J1' r1|| <= tol * max(||J0' r0||, 1.0)``. Default ``1e-7``.
@@ -722,9 +730,15 @@ def linear_solver(
         taken *unconditionally* --- no certificate, no fallback, no control
         flow. This is the variant to use inside a ``vmap`` / ``lax.scan``
         Monte Carlo over a *known*-linear moment: it is exact for an affine
-        residual and vmaps with no wasted fallback work. The result is
-        meaningless if the residual is in fact nonlinear (``final_objective``
-        on the returned info will not be ~0).
+        residual and vmaps with no wasted fallback work. The unchecked step
+        reports ``"converged"`` even if it missed the optimum. With ``Fixed``
+        or ``Identity`` weighting, inspect ``diagnostics.final_gradient_norm``
+        for stationarity. With ``IteratedWeighting`` this diagnostic uses the
+        CU residual and can be nonzero after a correct inner solve.
+        An over-identified model can have a positive ``final_objective`` at
+        its minimum. Both :func:`emu_gmm.estimate` and
+        :func:`emu_gmm.build_estimator` reject ``verify=False`` with
+        ``ContinuouslyUpdated`` weighting (#271).
 
     Returns
     -------
@@ -734,9 +748,23 @@ def linear_solver(
         under :func:`jax.jit` via :func:`jax.lax.cond` (see
         :class:`_LinearSolver` for the ``vmap`` caveat), and with
         ``verify=False`` it is control-flow free and so vmaps cleanly.
+
+    Raises
+    ------
+    TypeError
+        If ``verify=True`` and ``fallback`` is a ``RiemannianOptimizer``.
     """
     if fallback is None and verify:
         fallback = optimistix_lm()
+    if verify and _takes_manifold_spec(fallback):
+        raise TypeError(
+            "linear_solver(): fallback is a RiemannianOptimizer (its __call__ "
+            "takes manifold_spec), but the fallback is called with the v1 "
+            "protocol (residual_fn, theta_init). Use optimistix_lm(), "
+            "scipy_lm() or another linear_solver(). For non-Euclidean "
+            "parameters, pass the Riemannian optimizer to estimate() directly: "
+            "the one-step linear solve is Euclidean-only."
+        )
     return _LinearSolver(fallback=fallback, tol=tol, verify=verify)
 
 

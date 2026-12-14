@@ -183,23 +183,21 @@ know you need to.
 
 | Knob             | Default                  | Alternatives                                          |
 |------------------+--------------------------+-------------------------------------------------------|
-| =weighting=      | =ContinuouslyUpdated()=  | =Identity()=, =Fixed(V0)=, =IteratedWeighting()=      |
+| =weighting=      | =ContinuouslyUpdated()=  | =Identity()=, =Fixed(V0=V0)=, =IteratedWeighting()=   |
 | =regularization= | =DiagonalTikhonov()=     | (tune =kappa_target=)                                 |
 | =optimizer=      | =optimistix_lm()=        | =scipy_lm()=                                          |
 | =linear=         | =False=                  | =True= (affine moment: skip the optimiser, one step)  |
 
-*Linear-in-parameters moments (OLS / linear IV / 2SLS).* When the moment
-condition is affine in \(\theta\), the least-squares minimiser is one exact
-Gauss--Newton step --- no iterative optimiser needed. Pass =linear=True= to
-=estimate()= to take it (it wraps the optimiser in
-=linear_solver(verify=False)=; the one-step form also wins under =vmap= /
-=replicate=). =linear=True= *asserts* affinity of the /whitened/ residual, so it
-requires a \(\theta\)-independent weight --- =Fixed(V0)= (the 2SLS fixed weight),
-=Identity()=, or =IteratedWeighting()= --- and refuses the default
-=ContinuouslyUpdated= (which makes even a linear moment a nonlinear program) and
-manifold parameters, loudly. If you'd rather the one-step be /verified/ (taken
-only when a first-order certificate holds, with an iterative fall-back), pass
-=optimizer=linear_solver(verify=True)= instead. See =examples/panel_regression.py=.
+*Linear-in-parameters moments (OLS / linear IV / 2SLS).* When the /whitened/ residual is affine in \(\theta\), one Gauss--Newton step gives a least-squares minimiser.
+For Euclidean parameters, =estimate(linear=True)= takes that step without checking it.
+Use =Identity()=, =Fixed(V0=V0)= with the covariance of the mean moments, or =IteratedWeighting()= with a fixed weight within each inner solve.
+
+The default =ContinuouslyUpdated()= weighting can make the whitened residual nonlinear even when the moment is affine.
+Both =linear=True= alone and an explicit =optimizer=linear_solver(verify=False)= are refused with this weighting.
+For a checked step, pass =optimizer=linear_solver(verify=True)=.
+If the first-order check fails, the solver calls a v1 fallback such as =optimistix_lm()=, =scipy_lm()= (eager only) or another verified =linear_solver()=.
+The manifold optimisers =riemannian_lm()= and =riemannian_tr()= need a manifold specification that the fallback call cannot supply.
+See =examples/panel_regression.py=.
 
 ** Parameter penalties
 

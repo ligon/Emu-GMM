@@ -24,8 +24,10 @@ from emu_gmm import (
     IIDCovariance,
     OptimizerInfo,
     estimate,
+    riemannian_lm,
+    riemannian_tr,
 )
-from emu_gmm.optimizer import linear_solver, optimistix_lm
+from emu_gmm.optimizer import linear_solver, optimistix_lm, scipy_lm
 
 # ---------------------------------------------------------------------------
 # Unit tests on plain residual functions
@@ -428,6 +430,43 @@ def test_verify_false_does_not_fall_back_on_nonlinear():
     # One Gauss-Newton step from [1, 1] lands at [1.5, 3], not the root.
     assert np.allclose(np.asarray(theta_hat), [1.5, 3.0], atol=1e-6)
     assert float(info.final_objective) > 1e-3  # NOT converged -> misuse visible
+
+
+# ---------------------------------------------------------------------------
+# fallback= must satisfy the v1 Optimizer protocol (#269)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("riemannian", [riemannian_lm, riemannian_tr])
+def test_riemannian_fallback_refused_at_construction(riemannian):
+    """Refused where the pairing is written, not at the first failed
+    certificate (eager) or at trace time (under jit, even for an affine
+    residual, because ``lax.cond`` traces both branches)."""
+    with pytest.raises(TypeError, match="fallback.*RiemannianOptimizer"):
+        linear_solver(fallback=riemannian())
+
+
+@pytest.mark.parametrize("riemannian", [riemannian_lm, riemannian_tr])
+def test_riemannian_fallback_allowed_when_unused(riemannian):
+    """``verify=False`` never calls the fallback, so it is not refused."""
+    theta_hat, info = linear_solver(verify=False, fallback=riemannian())(
+        lambda theta: 2.0 * theta - jnp.array([2.0, 6.0]), jnp.zeros(2)
+    )
+    assert np.allclose(np.asarray(theta_hat), [1.0, 3.0], atol=1e-12)
+    assert info.backend == "linear"
+
+
+@pytest.mark.parametrize(
+    "fallback", [optimistix_lm(), scipy_lm(), linear_solver(), None]
+)
+def test_v1_fallbacks_still_run(fallback):
+    """Every v1 optimiser remains a valid fallback and solves the nonlinear case."""
+    c = jnp.asarray([2.0, 5.0])
+    theta_hat, info = linear_solver(fallback=fallback)(
+        lambda theta: theta**2 - c, jnp.asarray([1.0, 1.0])
+    )
+    assert info.backend != "linear"
+    assert np.allclose(np.asarray(theta_hat), np.sqrt(np.asarray(c)), atol=1e-6)
 
 
 if __name__ == "__main__":

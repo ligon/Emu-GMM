@@ -273,9 +273,40 @@ def _with_bounded_jacobian(optimizer: Any) -> Any:
     )
 
 
+def _refuse_unverified_linear_under_cue(
+    optimizer: Any, weighting: WeightingStrategy
+) -> None:
+    """Refuse an unverified linear step on a continuously-updated criterion (#271).
+
+    A single unchecked step reports ``"converged"`` even if the whitened
+    residual is nonlinear. Under continuously updated weighting this can
+    happen with an affine moment. Check explicit solvers and nested linear
+    fallbacks, with or without ``linear=True``.
+
+    For constant covariance and an affine moment, ``verify=True`` can
+    certify the same step. The estimator cannot establish constancy from
+    the weighting strategy alone.
+    """
+    if not isinstance(weighting, ContinuouslyUpdated):
+        return
+    solver = optimizer
+    while isinstance(solver, _LinearSolver):
+        if not solver.verify:
+            raise ValueError(
+                "linear_solver(verify=False) is incompatible with "
+                "ContinuouslyUpdated weighting (the default). Whitening can "
+                "make even a linear moment nonlinear, so an unchecked step "
+                "can falsely report convergence. Use linear_solver(verify=True) "
+                "or a theta-independent weight such as weighting=Fixed(V0=V0), "
+                "Identity(), or IteratedWeighting() (fixed within each inner solve)."
+            )
+        solver = solver.fallback
+
+
 def _apply_linear_fast_path(
     optimizer: Any,
     dispatch_mode: str,
+    manifold_spec: ManifoldSpec,
     weighting: WeightingStrategy,
 ) -> Any:
     """Wrap the resolved optimiser in the affine one-step fast path (``linear=True``).
@@ -292,12 +323,13 @@ def _apply_linear_fast_path(
 
     * **Manifold parameters** (``dispatch_mode != "v1"``): the one-step ``lstsq``
       is a Euclidean operation; a curved / gauge-quotient parameter has no such
-      closed form. Refuse.
-    * **Continuously-updated weighting**: with :math:`W = V(\\theta)^{-1}` the
-      criterion is a ratio of quadratics that is **not** solved in one step even
-      for a linear moment (CUE of a linear model is a genuinely nonlinear
-      program), so the affine assertion is false of the *whitened* residual.
-      Refuse and point at a :math:`\\theta`-independent weight.
+      closed form. Refuse. A :class:`RiemannianOptimizer` also resolves to
+      ``"v2"`` on all-Euclidean leaves, where the parameters are fine and the
+      supplied optimiser is what cannot be wrapped; that is refused with its own
+      message (#269).
+    * **Continuously-updated weighting** can make the whitened residual
+      nonlinear even for a linear moment. The estimator checks explicit
+      linear solvers separately in :func:`_refuse_unverified_linear_under_cue`.
 
     The remaining failure mode --- a moment that is not in fact affine --- is the
     caller's declared responsibility (exactly the ``linear_solver(verify=False)``
@@ -305,6 +337,14 @@ def _apply_linear_fast_path(
     back to an iterative solve on a failed first-order certificate should pass
     ``optimizer=linear_solver(verify=True)`` explicitly instead of ``linear=True``.
     """
+    if dispatch_mode != "v1" and _all_euclidean(manifold_spec):
+        raise TypeError(
+            "estimate(linear=True) cannot wrap the supplied optimizer: it is a "
+            "RiemannianOptimizer (its __call__ takes manifold_spec), and the "
+            "linear fast path wraps v1 optimizers only. The parameters are "
+            "Euclidean, so drop optimizer=, or pass "
+            "optimizer=linear_solver(...) instead."
+        )
     if dispatch_mode != "v1":
         raise TypeError(
             "estimate(linear=True) supports only Euclidean parameters: the "
@@ -321,13 +361,10 @@ def _apply_linear_fast_path(
     if isinstance(weighting, ContinuouslyUpdated):
         raise ValueError(
             "estimate(linear=True) is incompatible with ContinuouslyUpdated "
-            "weighting: continuously-updated weighting makes the criterion "
-            "m(theta)' V(theta)^-1 m(theta) a ratio of quadratics that is not "
-            "reached in one Gauss-Newton step even when the moment is linear in "
-            "theta (CUE of a linear model is a nonlinear program). Use a "
-            "theta-independent weight -- weighting=Fixed(W) (the 2SLS-style "
-            "fixed weight), Identity(), or IteratedWeighting() (fixed within each "
-            "inner solve) -- or drop linear=True."
+            "weighting. Whitening can make even a linear moment nonlinear. "
+            "Use a theta-independent weight such as weighting=Fixed(V0=V0), "
+            "Identity(), or IteratedWeighting() (fixed within each inner solve), "
+            "or drop linear=True."
         )
     # verify=False: the assertion is honoured unchecked. ``fallback`` is unused
     # under verify=False but retained for symmetry with the certified path.
@@ -542,7 +579,10 @@ def _build_estimator(
     # the one-step fast path (guarded against the manifold / CU cases where the
     # assertion cannot hold; see _apply_linear_fast_path).
     if linear:
-        optimizer = _apply_linear_fast_path(optimizer, dispatch_mode, weighting)
+        optimizer = _apply_linear_fast_path(
+            optimizer, dispatch_mode, manifold_spec, weighting
+        )
+    _refuse_unverified_linear_under_cue(optimizer, weighting)
     if jacobian_memory == "bounded":
         optimizer = _with_bounded_jacobian(optimizer)
 
@@ -1699,12 +1739,16 @@ def estimate(
         ``optimizer=linear_solver(verify=False)`` by hand (the two detectable
         ways the assertion can fail are refused loudly, though): it requires
         **Euclidean** parameters (a manifold leaf raises :class:`TypeError`) and
-        a **:math:`\\theta`-independent weight** --- ``weighting=Fixed(...)``,
+        a **:math:`\\theta`-independent weight** --- ``weighting=Fixed(V0=V0)``,
         ``Identity()``, or ``IteratedWeighting()``, **not** the default
-        ``ContinuouslyUpdated`` (which makes even a linear moment a nonlinear
-        program and so raises :class:`ValueError`). Any in-objective ``penalty``
-        must have affine residuals in :math:`\\theta` (for example, a ridge
-        expressed with ``ResidualPenalty``). If you want the step *verified*
+        ``ContinuouslyUpdated`` (which can make even a linear moment nonlinear
+        and so raises :class:`ValueError`, also when
+        ``linear_solver(verify=False)`` is passed explicitly, with or without
+        ``linear=True``). It wraps v1 optimisers only: a
+        ``RiemannianOptimizer`` raises :class:`TypeError` even on all-Euclidean
+        parameters, where ``optimizer`` can simply be omitted. Any in-objective
+        ``penalty`` must have affine residuals in :math:`\\theta` (for example,
+        a ridge expressed with ``ResidualPenalty``). If you want the step *verified*
         --- taken only when a first-order
         certificate holds, with a fall-back iterative solve otherwise --- pass
         ``optimizer=linear_solver(verify=True)`` instead of ``linear=True``.
