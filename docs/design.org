@@ -91,9 +91,15 @@ first-order optimality condition at the candidate (exact zero for an affine
 residual, \(O(\lVert g_0\rVert)\) for a nonlinear one) and delegates to an
 iterative fall-back on a failed certificate. =linear=True= guards the two
 detectable ways its assertion cannot hold --- a manifold parameter (the one-step
-=lstsq= is Euclidean-only) and =ContinuouslyUpdated= weighting (which makes even
+=lstsq= is Euclidean-only) and =ContinuouslyUpdated= weighting (which can make even
 a linear moment a nonlinear program, since \(W = V(\theta)^{-1}\) reintroduces
-\(\theta\)) --- and refuses both loudly. Affinity of the /whitened/ residual, not
+\(\theta\)) --- and refuses both loudly. The =ContinuouslyUpdated= refusal holds
+for any =linear_solver(verify=False)=, passed explicitly or not, because an
+unchecked step reports "converged" (#271). It is conservative: when \(V\) happens
+not to depend on \(\theta\) the residual is affine after all, and
+=linear_solver(verify=True)= certifies that same step. A certified solver's fall-back
+must satisfy the v1 optimiser protocol, so a Riemannian optimiser is refused at
+construction (#269). Affinity of the /whitened/ residual, not
 just of \(\psi\), is what matters: a \(\theta\)-independent weight (=Fixed=,
 =Identity=, or the fixed inner weight of =IteratedWeighting=) is required.
 
@@ -447,7 +453,7 @@ Penalty rows affect the solve and full-objective diagnostics; data moment counts
 The choice of weighting policy is encoded as an explicit object that the optimization loop consults at every evaluation. Four strategies cover the standard cases:
 
 - =Identity=: \(\Lambda_\mu(\theta) \equiv I_M\). Useful as a first stage when no preliminary \(V\) is available, or for diagnostic runs.
-- =Fixed(V0)=: two-step GMM. The user supplies a precomputed \(V_0\) (typically from a first-stage =Identity= run); \(\Lambda\) is held fixed throughout the second-stage optimization.
+- =Fixed(V0=V0)=: two-step GMM. The user supplies a precomputed \(V_0\) (typically from a first-stage =Identity= run); \(\Lambda\) is held fixed throughout the second-stage optimization.
 - =Iterated(k_max, tol)=: iterated GMM. Alternates between solving \(\hat\theta_k = \arg\min_\theta\, \mathbb{E}_\mu[\psi]'\, V_\mu(\hat\theta_{k-1})^{-1}\, \mathbb{E}_\mu[\psi]\) and refreshing \(V\) at the new \(\hat\theta_k\), up to convergence or \(k_{\max}\) rounds. Each inner solve is a =Fixed= problem; gradients within an iteration are exact.
 - =ContinuouslyUpdated= (default): \(\Lambda_\mu(\theta)\) is recomputed at every \(\theta\) evaluation. The residual \(y_\mu(\theta) = L_\mu(\theta)^{-1} \mathbb{E}_\mu[\psi(\cdot,\theta)]\) depends on \(\theta\) through both factors; the NLLS Jacobian computed by JAX captures this dependence exactly, without manual derivation of the \(\nabla_\theta V\) term from Section 4.
 

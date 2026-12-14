@@ -1698,3 +1698,28 @@ No original scientific source, original seven-point law, tolerance or inference 
 4. Implementation :: =scripts/validation/clustered_parity_18.py= validates ported moments and reads the two packages' covariance/criterion paths, records source hashes separately from installed distribution stamps, and reports numerical and bitwise agreement separately. Optional cross-package tests cover centered/uncentered unbalanced interleaved clusters and refusal of mismatched moments, missingness and flattened compound IDs. No runtime dependency or covariance implementation changes.
 5. Native evidence :: The corrected 2004-2024 homogeneous K=2 panel has N=236088, M=26, G=5460. Evaluate the saved no-demographics/no-Pi parameter point on that panel, without a new fit. Ported moment max relative error is 1.73e-17. Uncentered/centered covariance max relative errors are 1.17e-15 / 1.07e-15; criterion relative errors are 9.54e-16 / 4.72e-16. These matrices are numerically equivalent, not bitwise identical. See =.coder/clustered-parity-18.json= for complete settings, source/input identities and private artifact location; its preserved NPZ and producer/comparison scripts permit rerunning the boundary check.
 6. Limits :: This is covariance/criterion parity at identical corrected inputs, not optimizer parity, a new recovered optimum, a reproduction of the old published J, or general equivalence under weights/missingness. Installed emu-gmm/manifoldgmm version stamps in the consumer environment are stale relative to PYTHONPATH-loaded sources; executed file hashes identify the actual code. Keep numerical agreement distinct from the literal byte-parity wording of #18.
+
+* Section 42 -- Unverified linear steps and v1-only fallbacks (issues 269, 271)
+
+1. Task :: The owner approved fixing #269 together with the newly filed #271: refuse an unverified linear solver under continuously-updated weighting, refuse a Riemannian fallback when the solver is built, and correct the =linear=True= message that blames Euclidean parameters.
+2. Existing machinery :: =optimizer.py:_LinearSolver= / =linear_solver= own the one-step solve and its certificate (=tests/test_optimizer_linear.py=). =estimator.py:_apply_linear_fast_path= owns the =linear=True= refusals (=tests/test_estimator_linear.py=). =optimizer.py:_takes_manifold_spec= is the single source of truth for v1-versus-Riemannian dispatch, already shared by =estimator.py= and =weighting.py=; =estimator.py:_all_euclidean= classifies the parameter leaves. Search tier: ripgrep and git only; this mirror has no =.gitnexus= index.
+3. Definitions :: =verify=False= is a caller's assertion that the /whitened/ residual is affine, and its =status= is not a check. Under =ContinuouslyUpdated= an affine moment need not give an affine whitened residual. =final_gradient_norm= is a stationarity check for the solved criterion under =Fixed= / =Identity=; under =IteratedWeighting= it is evaluated on the CU residual (=types.py:380-386=) and can be nonzero at a correct fit. A positive =final_objective= is compatible with an exact over-identified solve.
+4. Invariants :: No change to any accepted solve: theta-independent weights, =verify=True= under CUE and every v1 fallback keep their results. No change to tolerances, certificates, statuses or the criterion. =verify=False= with an unused Riemannian fallback stays legal.
+5. Reuse decision :: Reuse =_takes_manifold_spec= for the construction check and =_all_euclidean= for the message; extend =_apply_linear_fast_path= with the spec it needs. New: =_refuse_unverified_linear_under_cue=, separate because it must also run without =linear=True= and on an explicit solver, which =_apply_linear_fast_path= returns before its own CUE check. It walks the fallback chain because CUE is where a certificate fails. Not adopted: accepting Riemannian fallbacks (#269 ask 2), which needs a solver-contract change and has no demonstrated consumer.
+6. Evidence and open questions :: Before the change, 11 new cases failed and every still-allowed control passed. The refusal is conservative: it also rejects an unverified step when \(V\) is constant in \(\theta\), as =linear=True= already did; =verify=True= takes that same step in one certified iteration (tested). Not covered: an unverified solver hidden inside a custom optimizer, or used as a fallback under a theta-independent weight.
+
+** Section 42 verification
+
+Three iterated-weight comparisons previously accepted a reference fit with inner status =max_iterations=.
+Use =scipy_lm()= as the independent eager reference for those comparisons and check both convergence flags at the original tolerance.
+On 2026-12-12 Savio jobs =43135254= and =43135324= ran =make quick-check= and the complementary slow tests on the branch from =e54b1af=.
+Ruff, Black and mypy passed.
+The full suite had 2298 passes and 41 skips.
+
+** Construction advice for issues 269 and 271
+
+Use =Fixed(V0=V0)= with the covariance of the mean moments, or =Fixed(L0=L0)= with its Cholesky factor.
+The constructor at =src/emu_gmm/weighting.py:211= rejects positional arguments.
+See =tests/test_weighting.py:160,176= for the factory and positional checks.
+Both routes that reject an unchecked CU step must give a usable alternative.
+The stationarity diagnostic under iterated weighting follows =src/emu_gmm/types.py:380= and can be nonzero after a valid inner solve.
