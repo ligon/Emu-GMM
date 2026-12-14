@@ -576,13 +576,19 @@ must loop =estimate()=, call =jax.clear_caches()= each iteration.
 | =fair_coin.py=            | The minimum: 1 moment, 1 parameter, empirical + iid               |
 | =coin_plus_noise.py=      | Two moments, composing a DGP                                      |
 | =run_euler.py=            | One model, three measures (synthetic / analytical / empirical)    |
-| =twfe.py=                 | Two-way fixed effects: clustered covariance + iterated weighting  |
+| =twfe.py=                 | Two-way fixed effects (balanced panel): clustered covariance + iterated weighting |
 | =panel_regression.py=     | Linear panel (fixed-effects) regression as OLS; IID == HC0 SE, clustered == CRVE |
 | =hierarchical.py=         | Variance components + clustered covariance + bootstrap            |
 | =empirical_bootstrap.py=  | Wild + cluster bootstrap inference side-by-side                   |
 
 Start from =fair_coin.py= (smallest), then =run_euler.py= (shows the
 Measure/Covariance orthogonality on one =psi=).
+
+The within transformation in =twfe.py= subtracts the unit and time means and adds back the grand mean.
+This removes both sets of effects on a balanced panel.
+On an unbalanced panel it is not the two-way fixed-effects estimator, and the slope can be biased when the regressor is correlated with the effects.
+Project on both sets of dummies jointly instead: alternate unit and time demeaning until the variables stop changing, or solve the sparse least-squares problem.
+Demeaning by one effect only, as in =panel_regression.py=, is exact on unbalanced panels.
 
 * Going deeper
 

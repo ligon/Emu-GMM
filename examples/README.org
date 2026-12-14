@@ -133,8 +133,10 @@ the framework.
 
 ** 4. ~twfe.py~
 
-   Two-way fixed-effects panel regression cast as GMM. The
-   within-transformation eliminates unit and time effects; the
+   Two-way fixed-effects panel regression cast as GMM, on a balanced
+   panel. The within-transformation eliminates unit and time effects
+   (exactly only when balanced; see the module docstring before
+   porting it to an unbalanced panel); the
    remaining moments are over-identified, so this is the first example
    where =IteratedWeighting= (two-step GMM with an efficient second
    stage) does something the just-identified examples can't show.

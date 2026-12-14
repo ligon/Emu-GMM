@@ -12,12 +12,35 @@ The structural object of interest is the scalar slope ``c``.
 The within-transformation
 =========================
 
-Subtracting unit, time, and grand means from both sides of (*) eliminates
-the fixed effects:
+Subtract the unit and time means and add back the grand mean on each
+side of (*) to eliminate the fixed effects:
 
     y_{i,t} - y_bar_i - y_bar_t + y_bar
         = c * (x_{i,t} - x_bar_i - x_bar_t + x_bar)
           + (e_{i,t} - e_bar_i - e_bar_t + e_bar).
+
+This needs a balanced panel
+---------------------------
+
+The identity above is exact because :func:`make_panel` observes every unit
+in every period. On an unbalanced panel, ``y - y_bar_i - y_bar_t + y_bar``
+still carries part of ``a_i`` and ``b_t``, so regressing on the transformed
+data is not the two-way fixed-effects estimator. Its slope can be biased
+when ``x`` is correlated with the effects, and nothing in the output
+signals it.
+
+An unbalanced panel needs the joint projection on both sets of dummies:
+
+- demean by unit, then by time, and repeat until ``y_w`` and ``x_w`` stop
+  changing (alternating projections); or
+- solve the least-squares problem on the unit and time dummies directly,
+  with a sparse solver if there are many.
+
+This concerns two or more crossed effects. Demeaning by a single effect, as
+in ``examples/panel_regression.py``, is exact on unbalanced panels.
+
+Moments
+-------
 
 Write the within-transformed variables as ``y_w`` and ``x_w``. Because
 ``x`` is independent of the fixed effects and the error, the population
@@ -155,7 +178,8 @@ def make_panel(
     e = SIGMA_E * rng.standard_normal(size=(n_units, n_periods))
     y = a_vec[:, None] + b_vec[None, :] + c_true * x + e
 
-    # Within-transform: subtract unit, time, and grand means.
+    # Within-transform: subtract unit and time means, add back the grand mean.
+    # This is exact on the balanced panel generated above.
     y_mean_i = y.mean(axis=1, keepdims=True)
     y_mean_t = y.mean(axis=0, keepdims=True)
     y_grand = y.mean()

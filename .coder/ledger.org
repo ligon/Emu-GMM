@@ -1411,6 +1411,15 @@ Only the new native-v2 gate differs; preexisting scalar-v1 args dispatch remains
 Retain Positive-scalar public factory reuse and the Product-PSD reuse tests; add explicit one-shot routing parity and fresh Positive-measure reuse regressions.
 The two compilation routes may round differently at numerically unstable boundaries; stable model parity and truthful convergence events remain required.
 
+** Balanced-panel example verification (issue 270)
+
+The balanced example subtracts the unit and time means and adds back the grand mean.
+An unbalanced panel generally requires a joint projection, as in the unbalanced-panel oracle in Section 26.
+The example computes the same estimates as before.
+On 2026-12-12 Savio jobs =43135252= and =43135253= ran =make quick-check= and the complementary slow tests on the branch from =e54b1af=.
+Ruff, Black and mypy passed.
+The full suite had 2272 passes and 41 skips.
+
 * Section 27 -- Default whole-stratum refit bootstrap (#251)
 
 1. Task :: Extend mixed_bootstrap to default fixed_strata=False, fpc=False when sampling clusters and design strata are the same partition.
